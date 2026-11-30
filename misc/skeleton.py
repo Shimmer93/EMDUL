@@ -77,8 +77,8 @@ class MMBodySkeleton:
         [9, 13], [9, 14], [12, 13], [12, 14], [12, 15], [13, 16], [14, 17], [16, 18], [17, 19], 
         [18, 20], [19, 21]
     ]
-    left_indices = [1, 3, 5, 7, 9, 11, 13, 15]
-    right_indices = [2, 4, 6, 8, 10, 12, 14, 16]
+    left_indices = [1, 4, 7, 10, 13, 16, 18, 20]
+    right_indices = [2, 5, 8, 11, 14, 17, 19, 21]
         
     num_joints = len(joint_names)
     flip_indices = get_flip_indices(num_joints, left_indices, right_indices)

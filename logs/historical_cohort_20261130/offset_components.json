@@ -1,0 +1,28 @@
+{
+  "old": 14.867850083721077,
+  "new": 15.338841364584576,
+  "per_joint": 15.067301880519466,
+  "translation_only": 15.437715782418113,
+  "relative_pose_only": 14.974898007715597,
+  "sequences_improved": 13,
+  "relative_sequences_improved": 14,
+  "reverse_relative_old": 15.23999624153227,
+  "relative_from_mmfi": 15.370392222309652,
+  "joint_improvement_cm": {
+    "nose": -0.18624464006495856,
+    "neck": 0.3257608719407053,
+    "right_shoulder": 0.343363660753628,
+    "left_shoulder": -0.13147915458918943,
+    "right_elbow": -0.5129238167623326,
+    "left_elbow": 0.25326417192144246,
+    "right_wrist": -0.26244784126260134,
+    "left_wrist": 1.7618953728659474,
+    "spine": 0.45513451203484595,
+    "right_hip": 0.7002420433110699,
+    "left_hip": 0.5976324157698838,
+    "right_knee": 0.5780759507080632,
+    "left_knee": 0.12673436887446157,
+    "right_ankle": 1.5107621457071059,
+    "left_ankle": -0.10061970817335023
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "source": "mmfi",
+  "seed": 3408,
+  "epochs": 100,
+  "updates": 24000,
+  "checkpoint": "mmfi_seed3408/P4Transformer-epoch=90-val_mpjpe=0.0655.ckpt",
+  "student": "mmfi_seed3408/student.ckpt",
+  "selected_epoch": 91,
+  "selected_hmpear_mpjpe_cm": 6.54669776558876,
+  "tests": {
+    "mmfi": {
+      "mpjpe_pampjpe_cm": [
+        10.031436383724213,
+        6.936770074079781
+      ],
+      "paper_cm": [
+        10.06,
+        7.01
+      ],
+      "delta_cm": [
+        -0.02856361627578785,
+        -0.07322992592021915
+      ],
+      "metrics_csv": "mmfi_seed3408_test_mmfi/metrics.csv"
+    },
+    "mmbody": {
+      "mpjpe_pampjpe_cm": [
+        15.564362704753876,
+        11.675865387759101
+      ],
+      "paper_cm": [
+        14.89,
+        11.11
+      ],
+      "delta_cm": [
+        0.6743627047538752,
+        0.5658653877591018
+      ],
+      "metrics_csv": "mmfi_seed3408_test_mmbody/metrics.csv"
+    }
+  }
+}

@@ -1,0 +1,269 @@
+aux: false
+batch_size: 64
+batch_size_eva: 16
+benchmark: true
+cfg: cfg/exp/cvpr/hmpear_mmfi.yml
+checkpoint_path: null
+clip_grad: null
+dev: 0
+epochs: 100
+exp_name: hmpear_mmfi_cvpr
+f2p: false
+gpus: '2'
+has_teacher: true
+loss_name: UnsupLoss
+loss_params:
+  thres_dist: 0.05
+  thres_static: 0.2
+mean_teacher: false
+mode: train
+model_ckpt_dir: ./model_ckpt/
+model_name: P4Transformer
+model_params:
+  depth: 5
+  dim: 1024
+  dim_head: 128
+  emb_relu: false
+  features: 1
+  heads: 8
+  mlp_dim: 2048
+  nsamples: 32
+  output_dim: 45
+  radius: 0.7
+  spatial_stride: 8
+  temporal_kernel_size: 3
+  temporal_stride: 1
+num_nodes: 1
+num_workers: 8
+only_load_model: false
+optim_name: AdamW
+optim_params:
+  lr: 0.0001
+  weight_decay: 1.0e-05
+ours: true
+pin_memory: false
+precision: 16
+predict: false
+pretrained: false
+ref_pipeline: &id001
+- name: UniformSample
+  params:
+    clip_len: 5
+    pad_type: start
+- name: GetCentroid
+  params:
+    centroid_type: kps
+- name: ToITOP
+  params: null
+- name: Normalize
+  params:
+    feat_scale: null
+- name: RemoveOutliers
+  params:
+    outlier_type: box
+    radius: 1.5
+- name: ReduceKeypointLen
+  params:
+    frame_to_reduce: 0
+    keep_type: end
+    only_one: true
+- name: Pad
+  params:
+    max_len: 256
+- name: ToTensor
+  params: null
+save_when_test: false
+sched_name: LinearWarmupCosineAnnealingLR
+sched_params:
+  eta_min: 1.0e-05
+  max_epochs: 100
+  warmup_epochs: 20
+  warmup_start_lr: 1.0e-05
+strategy: ddp
+sync_batchnorm: false
+test: false
+test_dataset:
+  name: TemporalDataset
+  params:
+    data_path: data/mmbody.pkl
+    split: test
+test_pipeline: *id001
+train_dataset:
+  name: ReferenceDataset
+  params:
+    both: true
+    data_path: data/hmpear_mm_mmfi5.pkl
+    ref_data_path: data/mmfi.pkl
+    ref_ratio: 0.1
+    ref_split:
+    - train_rdn_p3
+    - val_rdn_p3
+    split:
+    - train
+    - val
+train_pipeline:
+- more_keys:
+  - point_clouds_trans
+  name: UniformSample
+  ori_key: point_clouds
+  params:
+    clip_len: 6
+    pad_type: start
+- more_keys:
+  - point_clouds_trans
+  name: GetCentroid
+  ori_key: point_clouds
+  params:
+    centroid_type: kps
+- more_keys:
+  - point_clouds_trans
+  name: Normalize
+  ori_key: point_clouds
+  params:
+    feat_scale: null
+- more_keys:
+  - point_clouds_trans
+  name: RemoveOutliers
+  ori_key: point_clouds
+  params:
+    outlier_type: box
+    radius: 1.5
+- more_keys:
+  - point_clouds_trans
+  name: AddNoisyPoints
+  ori_key: point_clouds
+  params:
+    add_std: 0.2
+    num_added: 32
+    zero_centered: true
+  prob: 0.5
+- name: ConvertToRefinedMMWavePointCloud
+  params:
+    max_dist_threshold: 0.02
+- more_keys:
+  - point_clouds_trans
+  name: RandomSample
+  ori_key: point_clouds
+  params:
+    num_points_thres: 128
+    ratio_max: 1.0
+    ratio_min: 0.125
+- more_keys:
+  - point_clouds_trans
+  name: RandomScale
+  ori_key: point_clouds
+  params:
+    scale_max: 1.1
+    scale_min: 0.9
+  prob: 0.5
+- more_keys:
+  - point_clouds_trans
+  name: RandomRotate
+  ori_key: point_clouds
+  params:
+    angle_max: 10
+    angle_min: -10
+    deg: true
+  prob: 0.5
+- more_keys:
+  - point_clouds_trans
+  name: RandomTranslate
+  ori_key: point_clouds
+  params:
+    translate_range: 0.01
+  prob: 0.5
+- name: ReduceKeypointLen
+  params:
+    indexs_to_keep:
+    - 4
+    only_one: false
+- more_keys:
+  - point_clouds_trans
+  name: Pad
+  ori_key: point_clouds
+  params:
+    max_len: 256
+- more_keys:
+  - point_clouds_trans
+  name: RandomJitter
+  ori_key: point_clouds
+  params:
+    jitter_std: 0.05
+  prob: 0.5
+- more_keys:
+  - point_clouds_trans
+  name: ToTensor
+  ori_key: point_clouds
+  params: null
+unsup_dataset:
+  name: TemporalDataset
+  params:
+    data_path: data/mmfi.pkl
+    split:
+    - train_rdn_p3
+    - val_rdn_p3
+unsup_pipeline:
+- name: UniformSample
+  params:
+    clip_len: 6
+    pad_type: start
+- name: GetCentroid
+  params:
+    centroid_type: kps
+- name: ToITOP
+  params: null
+- name: Normalize
+  params:
+    feat_scale: null
+- name: RemoveOutliers
+  params:
+    outlier_type: box
+    radius: 1.5
+- name: ReduceKeypointLen
+  params:
+    indexs_to_keep:
+    - 4
+    - 5
+    only_one: false
+- name: Pad
+  params:
+    max_len: 256
+- name: ToTensor
+  params: null
+val_dataset:
+  name: TemporalDataset
+  params:
+    data_path: data/hmpear_mm_mmfi5.pkl
+    split: test
+val_pipeline:
+- name: UniformSample
+  params:
+    clip_len: 6
+    pad_type: start
+- name: GetCentroid
+  params:
+    centroid_type: kps
+- name: Normalize
+  params:
+    feat_scale: null
+- name: RemoveOutliers
+  params:
+    outlier_type: box
+    radius: 1.5
+- name: ConvertToRefinedMMWavePointCloud
+  params:
+    max_dist_threshold: 0.02
+- name: ReduceKeypointLen
+  params:
+    indexs_to_keep:
+    - 4
+    only_one: false
+- name: Pad
+  params:
+    max_len: 256
+- name: ToTensor
+  params: null
+version: '20251027_215452'
+w_dynamic: 0.01
+w_pseudo: 0.1
+w_static: 0.01

@@ -5,10 +5,10 @@ import os
 from glob import glob
 from tqdm import tqdm
 import argparse
+import hashlib
+from pathlib import Path
 import h5py
-from plyfile import PlyData
 import json
-from smpl import SMPL
 import torch
 
 class Preprocessor():
@@ -418,13 +418,79 @@ class ITOPPreprocessor(Preprocessor):
         split_list = [d for d in split_list if len(d['point_clouds']) >= 5]
         return split_list
 
+class HmPEARPreprocessor(Preprocessor):
+    """Convert the HmPEAR pose annotations in label.zip to the LEMT layout."""
+
+    # LEMT action IDs in run-length order for each known clip manifest.
+    _lemt_actions = {
+        'train': ('51e52b74c005b154a8283827e65197fe257f9c2630f7dd1e43a36ca3aa89a0a1',
+                  (0, 1, 2, 3, 4), (44, 65, 20, 85, 14)),
+        'test': ('4304245dc3b02b8003e28bb2c90e3c0f100853ddc3a495c88098fd8cee9313c4',
+                 (4, 5, 6), (19, 48, 73)),
+    }
+
+    def _action_ids(self, clips, split):
+        digest, ids, counts = self._lemt_actions[split]
+        if len(clips) == sum(counts) and all('seqname' in c and len(c.get('img_name', ())) for c in clips):
+            clip_keys = [f"{c['seqname']}/{c['img_name'][0]}/{c['img_name'][-1]}" for c in clips]
+            if hashlib.sha256('\n'.join(clip_keys).encode()).hexdigest() == digest:
+                return np.repeat(ids, counts)
+        return np.full(len(clips), -1, dtype=int)
+
+    def process(self):
+        # Convert camera Y to LEMT's upward Y axis.
+        axes = np.array([1., -1., 1.])
+        joint_axes = torch.from_numpy(axes)
+        for split in ('train', 'test'):
+            filename = os.path.join(self.root_dir, f'labels_smpl_{split}.pkl')
+            with open(filename, 'rb') as stream:
+                clips = pickle.load(stream)
+
+            start = len(self.results['sequences'])
+            actions = self._action_ids(clips, split)
+            for i, clip in enumerate(tqdm(clips, desc=f'HmPEAR {split}')):
+                points = clip['human_pc']
+                joints = torch.as_tensor(clip['joints_cam_24'], device='cpu')
+                if len(points) == 0 or joints.shape != (len(points), 24, 3):
+                    raise ValueError(f'{filename}, clip {i}: expected one 24-joint pose per frame')
+                clouds = []
+                for frame in points:
+                    xyz = np.asarray(frame)
+                    if xyz.ndim != 2 or xyz.shape[1] != 3:
+                        raise ValueError(f'{filename}, clip {i}: expected an N x 3 point cloud')
+                    clouds.append(xyz * axes)
+                self.results['sequences'].append({
+                    'point_clouds': clouds,
+                    'keypoints': joints * joint_axes,
+                    'action': int(actions[i]),
+                })
+
+            end = len(self.results['sequences'])
+            if split == 'train':
+                cut = int(0.8 * len(clips))
+                self.results['splits']['train'] = np.arange(cut)
+                self.results['splits']['val'] = np.arange(cut, end)
+            else:
+                self.results['splits']['test'] = np.arange(start, end)
+
+    def save(self):
+        super().save('hmpear')
+
+
 class LiDARHuman26MPreprocessor(Preprocessor):
-    def __init__(self, root_dir, out_dir):
+    def __init__(self, root_dir, out_dir, smpl_model=None):
         super().__init__(root_dir, out_dir)
+        self.model_path = Path(smpl_model) if smpl_model else Path(__file__).resolve().parents[1] / 'data/smpl/SMPL_NEUTRAL.pkl'
         self.pc_dir = os.path.join(self.root_dir, 'labels/3d/segment')
         self.kps_dir = os.path.join(self.root_dir, 'labels/3d/pose')
 
     def process(self):
+        from smplx import SMPL
+
+        if not self.model_path.is_file():
+            raise FileNotFoundError(f'Missing neutral SMPL model at {self.model_path}. Supply its pickle with --smpl-model.')
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        smpl = SMPL(str(self.model_path), create_transl=False).eval().to(device)
         with open(os.path.join(self.root_dir, 'train.txt')) as f:
             train_val_ids = f.read().splitlines()
         with open(os.path.join(self.root_dir, 'test.txt')) as f:
@@ -434,15 +500,16 @@ class LiDARHuman26MPreprocessor(Preprocessor):
         train_ids = train_val_ids[:int(len(train_val_ids)*0.8)]
         val_ids = train_val_ids[int(len(train_val_ids)*0.8):]
 
-        self._process_split(train_ids, 'train')
-        self._process_split(val_ids, 'val')
-        self._process_split(test_ids, 'test')
+        self._process_split(train_ids, 'train', smpl)
+        self._process_split(val_ids, 'val', smpl)
+        self._process_split(test_ids, 'test', smpl)
 
     def _read_point_cloud(self, filename):
         """ read XYZ point cloud from filename PLY file """
+        from plyfile import PlyData
+
         ply_data = PlyData.read(filename)['vertex'].data
-        points = np.array([[y, z, x] for x, y, z in ply_data])
-        return points
+        return np.column_stack([ply_data[axis] for axis in ('y', 'z', 'x')])
     
     def _read_json(self, filename):
         with open(filename) as f:
@@ -452,7 +519,9 @@ class LiDARHuman26MPreprocessor(Preprocessor):
         trans = np.array(data['trans'], dtype=np.float32)
         return pose, beta, trans
 
-    def _process_split(self, ids, split_name):
+    @torch.inference_mode()
+    def _process_split(self, ids, split_name, smpl):
+        device = smpl.v_template.device
         for id in tqdm(ids):
             pc_fns = sorted(glob(os.path.join(self.pc_dir, str(id), '*.ply')))
 
@@ -461,7 +530,7 @@ class LiDARHuman26MPreprocessor(Preprocessor):
             betas = []
             transs = []
             for pc_fn in pc_fns:
-                kp_fn = pc_fn.replace('segment', 'pose').replace('ply', 'json')
+                kp_fn = Path(self.kps_dir) / str(id) / Path(pc_fn).with_suffix('.json').name
                 pc = self._read_point_cloud(pc_fn)
                 pose, beta, trans = self._read_json(kp_fn)
                 pcs.append(pc)
@@ -472,23 +541,20 @@ class LiDARHuman26MPreprocessor(Preprocessor):
             betas = np.stack(betas)
             transs = np.stack(transs)
 
-            smpl = SMPL().cuda()
-
-            batch_size = 8192
-            num_batches = len(pcs) // batch_size
-            if len(pcs) % batch_size != 0:
-                num_batches += 1
-            for i in range(num_batches):
-                start = i * batch_size
-                end = min((i + 1) * batch_size, len(pcs))
-                verts = smpl(torch.from_numpy(poses[start:end]).cuda(), torch.from_numpy(betas[start:end]).cuda())
-                kps = smpl.get_full_joints(verts).cpu().numpy()
-                kps += transs[start:end, np.newaxis, :]
-                if i == 0:
-                    all_kps = kps
-                else:
-                    all_kps = np.concatenate([all_kps, kps], axis=0)
-            # all_kps += transs[:, np.newaxis, :]
+            joint_batches = []
+            for start in range(0, len(pcs), 64):
+                chunk = slice(start, start + 64)
+                pose = torch.from_numpy(poses[chunk]).to(device)
+                rotations = pose.shape[1:] == (24, 3, 3)
+                if not rotations:
+                    pose = pose.reshape(len(pose), 24, 3)
+                vertices = smpl(global_orient=pose[:, :1], body_pose=pose[:, 1:],
+                                betas=torch.from_numpy(betas[chunk]).to(device).reshape(len(pose), 10),
+                                pose2rot=not rotations).vertices
+                # Match dgmmwave's get_full_joints on the posed mesh.
+                joints = torch.einsum('bvc,jv->bjc', vertices, smpl.J_regressor)
+                joint_batches.append(joints.cpu().numpy() + transs[chunk].reshape(-1, 1, 3))
+            all_kps = np.concatenate(joint_batches)
 
             self.results['sequences'].append({
                 'point_clouds': pcs,
@@ -508,16 +574,13 @@ if __name__ == '__main__':
     parser.add_argument('--root_dir', type=str, help='Root directory of the dataset')
     parser.add_argument('--out_dir', type=str, help='Output directory')
     parser.add_argument('--seed', type=int, default=0, help='Random seed')
+    parser.add_argument('--smpl-model', help='Neutral SMPL model pickle for LiDARHuman26M (default: data/smpl/SMPL_NEUTRAL.pkl)')
     args = parser.parse_args()
 
     if not os.path.exists(args.out_dir):
         os.makedirs(args.out_dir)
     np.random.seed(args.seed)
-    # Seeds used in original repos:
-    # milipoint: 42
-    # mmfi: 0
-    # mmbody: 35
-    # mri: 1234567891
+    # Original seeds: MiliPoint 42, MM-Fi 0, mmBody 35, MRI 1234567891.
 
     dataset = args.dataset.lower()
     if dataset == 'milipoint':
@@ -528,6 +591,8 @@ if __name__ == '__main__':
         preprocessor = MMFiPreprocessor(args.root_dir, args.out_dir, 'lidar')
     elif dataset == 'mmbody':
         preprocessor = MMBodyPreprocessor(args.root_dir, args.out_dir)
+    elif dataset == 'hmpear':
+        preprocessor = HmPEARPreprocessor(args.root_dir, args.out_dir)
     elif dataset == 'mri':
         preprocessor = MRIPreprocessor(args.root_dir, args.out_dir)
     elif dataset == 'itop_side':
@@ -535,7 +600,7 @@ if __name__ == '__main__':
     elif dataset == 'itop_top':
         preprocessor = ITOPPreprocessor(args.root_dir, args.out_dir, 'top')
     elif dataset == 'lidarhuman26m':
-        preprocessor = LiDARHuman26MPreprocessor(args.root_dir, args.out_dir)
+        preprocessor = LiDARHuman26MPreprocessor(args.root_dir, args.out_dir, args.smpl_model)
     else:
         raise ValueError('Invalid dataset name')
     

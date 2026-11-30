@@ -8,3 +8,5 @@ scikit-learn
 h5py
 ninja
 rich
+smplx==0.1.28
+plyfile>=1.0

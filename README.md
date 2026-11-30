@@ -1,35 +1,34 @@
 # EMDUL
 
 ## Dependency Installation
-1. Create a conda environment and activate it:
-    ```
-    conda create -n emdul python=3.12
-    conda activate emdul
-    ```
-2. Install Lightning:
-    ```
-    conda install lightning==2.5.5 -c conda-forge
-    ```
 
-2. Install dependencies in `requirements.txt`:
-    ```
-    pip install -r requirements.txt
-    ```
-3. Install pointnet2 for P4Transformer:
-    ```
-    cd model/P4Transformer
-    python setup.py install
-    ```
+```bash
+conda create -n emdul python=3.12
+conda activate emdul
+conda install lightning==2.5.5 -c conda-forge
+pip install -r requirements.txt
+(cd model/P4Transformer && python setup.py install)
+```
 
 ## Data Preprocessing
-To be completed
 
-## Training and Testing
-### Training
+```bash
+python tools/preprocess_dataset.py --dataset mmfi --root_dir /path/to/MM-Fi --out_dir data --seed 0
+python tools/preprocess_dataset.py --dataset mmbody --root_dir /path/to/mmBody --out_dir data --seed 35
+python tools/preprocess_dataset.py --dataset hmpear --root_dir /path/to/label --out_dir data
+python tools/preprocess_dataset.py --dataset lidarhuman26m --root_dir /path/to/LiDARHuman26M --out_dir data --smpl-model /path/to/SMPL_NEUTRAL.pkl
 ```
-python main.py -g 2 -n 1 -w 8 -b 64 -e 64 --exp_name mmfi_p4t -c cfg/base/mmfi.yml --version $(date +'%Y%m%d_%H%M%S')
+
+## Training
+
+```bash
+python main.py -g 2 -n 1 -w 8 -b 64 -e 64 -c cfg/emdul/mmfi_hmpear.yml --exp_name mmfi_hmpear --version "$(date +%Y%m%d_%H%M%S)"
 ```
-### Testing
-```
-python main.py -g 2 -n 1 -w 8 -b 64 -e 64 --exp_name mmfi_p4t -c cfg/base/mmfi.yml --version $(date +'%Y%m%d_%H%M%S') --checkpoint_path path_to_ckpt.ckpt --test
+
+## Testing
+
+[Download checkpoints (OneDrive, not fully reproducible)](https://1drv.ms/f/c/7909e7e979918707/IgDtG_5Eb0SOSYTemxhE248OAYfn1hx-dw_A6wmSHsU6EbI?e=m8qUzU)
+
+```bash
+python main.py -g 2 -n 1 -w 8 -b 64 -e 64 -c cfg/emdul/mmfi_hmpear.yml --exp_name mmfi_hmpear --checkpoint_path /path/to/student.ckpt --test
 ```

@@ -1,0 +1,42 @@
+{
+  "source": "mmbody",
+  "seed": 3407,
+  "epochs": 100,
+  "updates": 24000,
+  "checkpoint": "mmbody_seed3407_windowed_mirror_labeled/P4Transformer-epoch=94-val_mpjpe=0.0645.ckpt",
+  "student": "mmbody_seed3407_windowed_mirror_labeled/student.ckpt",
+  "selected_epoch": 95,
+  "selected_hmpear_mpjpe_cm": 6.453267484903336,
+  "tests": {
+    "mmfi": {
+      "mpjpe_pampjpe_cm": [
+        24.73112642765045,
+        14.990714967863402
+      ],
+      "paper_cm": [
+        24.01,
+        14.33
+      ],
+      "delta_cm": [
+        0.7211264276504501,
+        0.6607149678634023
+      ],
+      "metrics_csv": "mmbody_seed3407_windowed_mirror_labeled_test_mmfi/metrics.csv"
+    },
+    "mmbody": {
+      "mpjpe_pampjpe_cm": [
+        10.647490620613098,
+        7.026498901368261
+      ],
+      "paper_cm": [
+        11.11,
+        6.89
+      ],
+      "delta_cm": [
+        -0.4625093793869013,
+        0.13649890136826137
+      ],
+      "metrics_csv": "mmbody_seed3407_windowed_mirror_labeled_test_mmbody/metrics.csv"
+    }
+  }
+}

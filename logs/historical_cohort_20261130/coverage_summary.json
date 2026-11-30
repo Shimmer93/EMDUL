@@ -1,0 +1,38 @@
+{
+  "original": {
+    "sup": {
+      "visits": 30720,
+      "overlap": 7690,
+      "distinct": 23030
+    },
+    "unsup": {
+      "visits": 30720,
+      "overlap": 1004,
+      "distinct": 29716
+    }
+  },
+  "seeded": {
+    "sup": {
+      "visits": 30720,
+      "overlap": 0,
+      "distinct": 30720
+    },
+    "unsup": {
+      "visits": 30720,
+      "overlap": 0,
+      "distinct": 30720
+    }
+  },
+  "intervention": {
+    "sup": {
+      "visits": 30720,
+      "overlap": 7596,
+      "distinct": 23124
+    },
+    "unsup": {
+      "visits": 30720,
+      "overlap": 1021,
+      "distinct": 29699
+    }
+  }
+}
